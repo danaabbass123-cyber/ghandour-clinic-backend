@@ -21,4 +21,14 @@ const signupValidation = [
     .custom((value, { req }) => value === req.body.password)
     .withMessage("The passwords don't match"),
 ];
-module.exports = { signupValidation}
+const loginValidation = [
+  check('phone')
+    .notEmpty()
+    .withMessage('Phone number is required'),
+
+  check('password')
+    .notEmpty()
+    .withMessage('Password is required'),
+];
+
+module.exports = { signupValidation, loginValidation }
