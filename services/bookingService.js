@@ -1,6 +1,7 @@
 const Booking = require("../models/Booking");
 const Appointment = require("../models/Appointment");
 const User = require("../models/User");
+const bcrypt = require("bcrypt");
 
 
 const insertBooking = async (appointmentId, userId, source = "Online") => {
@@ -50,10 +51,11 @@ const insertManualBooking = async (appointmentId, name, phone) => {
         
         let user = await User.findOne({ phone });
 
-        // if not, create one f
+        // if not, create one for them with a temporary (hashed) password
         if (!user) {
             const tempPassword = "Temp@" + Math.random().toString(36).slice(2, 10);
-            user = await User.create({ name, phone, password: tempPassword });
+            const hashedPass = await bcrypt.hash(tempPassword, 12);
+            user = await User.create({ name, phone, password: hashedPass });
         }
 
         return await insertBooking(appointmentId, user._id, "Manual");
@@ -86,13 +88,21 @@ const getUserBookings = async (userId) => {
     }
 }
 
-const cancelBooking = async (bookingId) => {
+// currentUser = { id, role } from the token
+const cancelBooking = async (bookingId, currentUser) => {
     try {
         const booking = await Booking.findById(bookingId);
 
         if (!booking) {
             const error = new Error("Booking not found");
             error.statusCode = 404;
+            throw error
+        }
+
+        // only the owner of the booking or the admin can cancel it
+        if (booking.user_id.toString() !== currentUser.id && currentUser.role !== "admin") {
+            const error = new Error("You can only cancel your own bookings");
+            error.statusCode = 403;
             throw error
         }
 

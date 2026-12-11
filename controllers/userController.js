@@ -1,5 +1,18 @@
+const jwt = require('jsonwebtoken');
 const { validationResult } = require('express-validator');
 const { signupService, loginService } = require('../services/userService');
+
+const cookieOptions = {
+    httpOnly: true,     // JavaScript in the browser can't read it (protects against XSS)
+    sameSite: 'Strict', // not sent from other websites (protects against CSRF)
+    secure: false       // should be true in production (HTTPS only)
+};
+
+// create the token (the user's "ID card") and put it in a cookie
+const sendToken = (res, user) => {
+    const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    res.cookie('token', token, { ...cookieOptions, maxAge: 3600000 }); // 1 hour, same as the token
+}
 
 const signupController = async (req,res)=>{
  try{
@@ -17,6 +30,9 @@ const signupController = async (req,res)=>{
     // call service
     const { name, phone, password } = req.body;
     const response = await signupService(name, phone, password);
+
+    // signed up = signed in
+    sendToken(res, response);
 
     res.status(201).json({
         success:true,
@@ -52,6 +68,8 @@ const loginController = async (req,res)=>{
     const { phone, password } = req.body;
     const response = await loginService(phone, password);
 
+    sendToken(res, response);
+
     res.status(200).json({
         success:true,
         message:"Signed In Successfuly",
@@ -69,4 +87,13 @@ const loginController = async (req,res)=>{
  }
 }
 
-module.exports = { signupController, loginController }
+// remove the token cookie
+const logoutController = (req, res) => {
+    res.clearCookie('token', cookieOptions);
+    res.status(200).json({
+        success: true,
+        message: "Logged out successfully"
+    })
+}
+
+module.exports = { signupController, loginController, logoutController }

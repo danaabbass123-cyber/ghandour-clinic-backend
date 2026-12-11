@@ -1,3 +1,4 @@
+const bcrypt = require('bcrypt');
 const User = require("../models/User")
 
 const signupService = async (name, phone, password) => {
@@ -10,7 +11,9 @@ const signupService = async (name, phone, password) => {
             throw error
         }
 
-        const userToCreate = { name, phone, password };
+        // never save the real password: save its hash
+        const hashedPass = await bcrypt.hash(password, 12);
+        const userToCreate = { name, phone, password: hashedPass };
 
         // save in db
         const newUser = await User.create(userToCreate);
@@ -27,9 +30,11 @@ const signupService = async (name, phone, password) => {
 
 const loginService = async (phone, password) => {
     try {
-        // find the user with this phone AND this password
+        // find the user with this phone, then compare the password with the saved hash
         const user = await User.findOne({ phone });
-        if (!user || user.password !== password) {
+        const isMatch = user ? await bcrypt.compare(password, user.password) : false;
+
+        if (!isMatch) {
             const error = new Error("Wrong phone number or password.");
             error.statusCode = 401;
             throw error

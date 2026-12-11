@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const bcrypt = require('bcrypt');
 const Appointment = require('./models/Appointment');
 const User = require('./models/User');
 
@@ -24,11 +25,19 @@ const seed = async () => {
     await mongoose.connect("mongodb://localhost:27017/ghandour-clinic");
     console.log("Connected to MongoDB");
 
-    
-    const demoUser = await User.findOne({ phone: "+96170123456" });
-    if (!demoUser) {
-        await User.create({ name: "Ali Hassan", phone: "+96170123456", password: "Abc@1234" });
-        console.log("Demo user created: +96170123456 / Abc@1234");
+    // demo patient and admin (passwords are saved hashed)
+    const demoUsers = [
+        { name: "Ali Hassan", phone: "+96170123456", password: "Abc@1234", role: "patient" },
+        { name: "Clinic Admin", phone: "+96170000000", password: "Admin@1234", role: "admin" },
+    ];
+    for (const u of demoUsers) {
+        const hashedPass = await bcrypt.hash(u.password, 12);
+        await User.findOneAndUpdate(
+            { phone: u.phone },
+            { name: u.name, password: hashedPass, role: u.role },
+            { upsert: true }
+        );
+        console.log(u.role + " ready: " + u.phone + " / " + u.password);
     }
 
     const today = new Date();

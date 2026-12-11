@@ -28,7 +28,7 @@ const insertBookingController = async (req, res) => {
         }
 
         const { appointmentId } = req.params;
-        const { userId } = req.body;
+        const userId = req.user.id; // from the token
 
         const response = await insertBooking(appointmentId, userId);
         res.status(201).json({
@@ -85,7 +85,7 @@ const getUserBookingsController = async (req, res) => {
             return sendValidationError(res, errors);
         }
 
-        const { userId } = req.params;
+        const userId = req.user.id; // from the token
 
         const bookings = await getUserBookings(userId);
         res.status(200).json({
@@ -108,7 +108,7 @@ const cancelBookingController = async (req, res) => {
 
         const { id } = req.params;
 
-        const response = await cancelBooking(id);
+        const response = await cancelBooking(id, req.user);
         res.status(200).json({
             success: true,
             data: response,

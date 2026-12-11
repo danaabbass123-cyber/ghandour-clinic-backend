@@ -1,8 +1,17 @@
+require('dotenv').config();
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require("cors");
+const cookieParser = require('cookie-parser');
+
+if (!process.env.JWT_SECRET) {
+    console.log("JWT_SECRET is missing: create a .env file (see .env.example)");
+    process.exit(1);
+}
+
 const app = express();
 app.use(express.json());
+app.use(cookieParser());
 
 // Allow requests from frontend
 app.use(cors({
