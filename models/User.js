@@ -18,6 +18,11 @@ const userSchema = new mongoose.Schema({
         type: String,
         enum: ['patient', 'admin'],
         default: 'patient'
+    },
+    // admin only: the id of the one active admin session (null = nobody signed in)
+    sessionId: {
+        type: String,
+        default: null
     }
 });
 

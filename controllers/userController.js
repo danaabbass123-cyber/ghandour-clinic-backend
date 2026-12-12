@@ -1,6 +1,6 @@
 const jwt = require('jsonwebtoken');
 const { validationResult } = require('express-validator');
-const { signupService, loginService } = require('../services/userService');
+const { signupService, loginService, startAdminSession, endAdminSession } = require('../services/userService');
 
 const cookieOptions = {
     httpOnly: true,     // JavaScript in the browser can't read it (protects against XSS)
@@ -9,8 +9,15 @@ const cookieOptions = {
 };
 
 // create the token (the user's "ID card") and put it in a cookie
-const sendToken = (res, user) => {
-    const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '1h' });
+const sendToken = async (res, user) => {
+    const payload = { id: user.id, role: user.role };
+
+    // admin: the token also carries the session id (only the newest admin session stays valid)
+    if (user.role === "admin") {
+        payload.sessionId = await startAdminSession(user.id);
+    }
+
+    const token = jwt.sign(payload, process.env.JWT_SECRET, { expiresIn: '1h' });
     res.cookie('token', token, { ...cookieOptions, maxAge: 3600000 }); // 1 hour, same as the token
 }
 
@@ -32,7 +39,7 @@ const signupController = async (req,res)=>{
     const response = await signupService(name, phone, password);
 
     // signed up = signed in
-    sendToken(res, response);
+    await sendToken(res, response);
 
     res.status(201).json({
         success:true,
@@ -68,7 +75,7 @@ const loginController = async (req,res)=>{
     const { phone, password } = req.body;
     const response = await loginService(phone, password);
 
-    sendToken(res, response);
+    await sendToken(res, response);
 
     res.status(200).json({
         success:true,
@@ -88,7 +95,17 @@ const loginController = async (req,res)=>{
 }
 
 // remove the token cookie
-const logoutController = (req, res) => {
+const logoutController = async (req, res) => {
+    // admin: end the admin session in the database too
+    try {
+        const verified = jwt.verify(req.cookies.token, process.env.JWT_SECRET);
+        if (verified.role === "admin") {
+            await endAdminSession(verified.id, verified.sessionId);
+        }
+    } catch (err) {
+        // no token or expired token: nothing to end
+    }
+
     res.clearCookie('token', cookieOptions);
     res.status(200).json({
         success: true,
