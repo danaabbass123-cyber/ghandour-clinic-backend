@@ -1,5 +1,5 @@
 const { validationResult } = require("express-validator");
-const { insertBooking, insertManualBooking, getAllBookings, getUserBookings, cancelBooking } = require("../services/bookingService");
+const { insertBooking, insertManualBooking, getAllBookings, getUserBookings, cancelBooking, fulfillBooking } = require("../services/bookingService");
 
 // same error answer for all the booking controllers
 const sendError = (res, err) => {
@@ -120,4 +120,25 @@ const cancelBookingController = async (req, res) => {
     }
 }
 
-module.exports = { insertBookingController, insertManualBookingController, getAllBookingsController, getUserBookingsController, cancelBookingController }
+const fulfillBookingController = async (req, res) => {
+    try {
+        const errors = validationResult(req);
+        if (!errors.isEmpty()) {
+            return sendValidationError(res, errors);
+        }
+
+        const { id } = req.params;
+
+        const response = await fulfillBooking(id);
+        res.status(200).json({
+            success: true,
+            data: response,
+            message: 'Visit marked as done'
+        })
+
+    } catch (err) {
+        return sendError(res, err);
+    }
+}
+
+module.exports = { insertBookingController, insertManualBookingController, getAllBookingsController, getUserBookingsController, cancelBookingController, fulfillBookingController }

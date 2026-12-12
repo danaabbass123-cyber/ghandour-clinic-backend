@@ -14,7 +14,8 @@ const bookingSchema = new mongoose.Schema({
     status: {
         type: String,
         required: true,
-        enum: ['confirmed', 'cancelled'],
+        // confirmed = upcoming (not fulfilled yet), fulfilled = the patient came, cancelled
+        enum: ['confirmed', 'fulfilled', 'cancelled'],
         default: 'confirmed'
     },
     source: {

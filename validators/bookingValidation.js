@@ -28,4 +28,10 @@ const cancelBookingValidation = [
     .withMessage('Invalid booking id'),
 ];
 
-module.exports = { insertBookingValidation, insertManualBookingValidation, cancelBookingValidation }
+const fulfillBookingValidation = [
+  param('id')
+    .isMongoId()
+    .withMessage('Invalid booking id'),
+];
+
+module.exports = { insertBookingValidation, insertManualBookingValidation, cancelBookingValidation, fulfillBookingValidation }

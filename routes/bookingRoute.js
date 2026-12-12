@@ -4,12 +4,14 @@ const {
     insertManualBookingController,
     getAllBookingsController,
     getUserBookingsController,
-    cancelBookingController
+    cancelBookingController,
+    fulfillBookingController
 } = require("../controllers/bookingController");
 const {
     insertBookingValidation,
     insertManualBookingValidation,
-    cancelBookingValidation
+    cancelBookingValidation,
+    fulfillBookingValidation
 } = require("../validators/bookingValidation");
 const authenticateToken = require("../middleware/authentication");
 const isAdmin = require("../middleware/isAdmin");
@@ -18,6 +20,7 @@ const router = express.Router();
 // admin only
 router.get("/", authenticateToken, isAdmin, getAllBookingsController);
 router.post("/manual/:appointmentId", authenticateToken, isAdmin, insertManualBookingValidation, insertManualBookingController);
+router.patch("/:id/fulfill", authenticateToken, isAdmin, fulfillBookingValidation, fulfillBookingController);
 
 // signed in users (the user id comes from the token, not from the request)
 router.get("/me", authenticateToken, getUserBookingsController);
