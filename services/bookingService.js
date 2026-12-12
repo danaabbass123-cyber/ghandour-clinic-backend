@@ -11,10 +11,34 @@ const startOfToday = () => {
 
 const formatDay = (date) => date.toISOString().slice(0, 10);
 
+// "14:05" (the clinic's time now)
+const timeNow = () => {
+    const now = new Date();
+    return String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+}
+
+// a slot is in the past if its day is before today, or it is today and its time has started
+const isPast = (appointment) => {
+    const today = startOfToday().getTime();
+    const day = appointment.date.getTime();
+    return day < today || (day === today && appointment.starttime <= timeNow());
+}
 
 const insertBooking = async (appointmentId, userId, source = "Online") => {
+    // lock this patient for a few seconds: two bookings sent at the same moment
+    // (e.g. a double click) can't both pass the "one upcoming appointment" check
+    const locked = await User.findOneAndUpdate(
+        { _id: userId, $or: [{ bookingLockUntil: null }, { bookingLockUntil: { $lt: new Date() } }] },
+        { bookingLockUntil: new Date(Date.now() + 10000) }
+    );
+    if (!locked) {
+        const exists = await User.exists({ _id: userId });
+        const error = new Error(exists ? "Another booking is already being saved. Please try again." : "User not found");
+        error.statusCode = exists ? 409 : 404;
+        throw error
+    }
+
     try {
-        
         const appointment = await Appointment.findById(appointmentId);
 
        
@@ -31,7 +55,7 @@ const insertBooking = async (appointmentId, userId, source = "Online") => {
             throw error
         }
 
-        if (appointment.date < startOfToday()) {
+        if (isPast(appointment)) {
             const error = new Error("This appointment is in the past. Please choose another time.");
             error.statusCode = 400;
             throw error
@@ -47,43 +71,70 @@ const insertBooking = async (appointmentId, userId, source = "Online") => {
             throw error
         }
 
-       
-        const newBooking = await Booking.create({
-            user_id: userId,
-            appointment_id: appointmentId,
-            status: "confirmed",
-            source
-        });
+        // take the slot in ONE step: only one request can switch isBooked from false to true,
+        // so two patients booking the same slot at the same moment can't both get it
+        const claimed = await Appointment.findOneAndUpdate({ _id: appointmentId, isBooked: false }, { isBooked: true });
+        if (!claimed) {
+            const error = new Error("This appointment is already booked. Please choose another time.");
+            error.statusCode = 400;
+            throw error
+        }
 
-        
-        await Appointment.findByIdAndUpdate(appointmentId, {
-            isBooked: true
-        })
+        let newBooking;
+        try {
+            newBooking = await Booking.create({
+                user_id: userId,
+                appointment_id: appointmentId,
+                status: "confirmed",
+                source
+            });
+        } catch (err) {
+            // saving failed: give the slot back
+            await Appointment.findByIdAndUpdate(appointmentId, { isBooked: false });
+            throw err;
+        }
 
         return {
             id: newBooking._id
         }
 
-    } catch (err) {
-        throw err;
+    } finally {
+        // unlock the patient
+        await User.findByIdAndUpdate(userId, { bookingLockUntil: null });
     }
 }
 
 // admin books for a patient who called or walked in
 const insertManualBooking = async (appointmentId, name, phone) => {
-    try {
-        
-        let user = await User.findOne({ phone });
+    // does this patient already have an account?
+    let user = await User.findOne({ phone });
+    let isNewUser = false;
 
-        // if not, create one for them with a temporary (hashed) password
-        if (!user) {
-            const tempPassword = "Temp@" + Math.random().toString(36).slice(2, 10);
-            const hashedPass = await bcrypt.hash(tempPassword, 12);
-            user = await User.create({ name, phone, password: hashedPass });
+    // if not, create one for them with a temporary (hashed) password.
+    // createdByAdmin: the patient can later sign up with this phone and choose their own password
+    if (!user) {
+        const tempPassword = "Temp@" + Math.random().toString(36).slice(2, 10);
+        const hashedPass = await bcrypt.hash(tempPassword, 12);
+        try {
+            user = await User.create({ name, phone, password: hashedPass, createdByAdmin: true });
+            isNewUser = true;
+        } catch (err) {
+            // the same phone was saved a moment ago by another request
+            if (err.code === 11000) {
+                user = await User.findOne({ phone });
+            } else {
+                throw err;
+            }
         }
+    }
 
+    try {
         return await insertBooking(appointmentId, user._id, "Manual");
     } catch (err) {
+        // the booking failed: don't keep an empty account we just created
+        if (isNewUser) {
+            await User.findByIdAndDelete(user._id);
+        }
         throw err;
     }
 }
@@ -142,11 +193,16 @@ const cancelBooking = async (bookingId, currentUser) => {
             throw error
         }
 
-      
-        booking.status = "cancelled";
-        await booking.save();
+        // change the status in one step (only if it is still confirmed)
+        const updated = await Booking.findOneAndUpdate({ _id: bookingId, status: "confirmed" }, { status: "cancelled" });
+        if (!updated) {
+            const error = new Error("This booking was already changed. Please refresh.");
+            error.statusCode = 400;
+            throw error
+        }
 
-        
+        // free the appointment again
+
         await Appointment.findByIdAndUpdate(booking.appointment_id, {
             isBooked: false
         })
@@ -162,7 +218,7 @@ const cancelBooking = async (bookingId, currentUser) => {
 // admin marks the visit as done (the patient came)
 const fulfillBooking = async (bookingId) => {
     try {
-        const booking = await Booking.findById(bookingId);
+        const booking = await Booking.findById(bookingId).populate("appointment_id");
 
         if (!booking) {
             const error = new Error("Booking not found");
@@ -176,8 +232,20 @@ const fulfillBooking = async (bookingId) => {
             throw error
         }
 
-        booking.status = "fulfilled";
-        await booking.save();
+        // a visit can only be done on its day or after it
+        if (booking.appointment_id && booking.appointment_id.date > startOfToday()) {
+            const error = new Error("This visit is in the future. It can be marked as done on its day.");
+            error.statusCode = 400;
+            throw error
+        }
+
+        // change the status in one step (only if it is still confirmed)
+        const updated = await Booking.findOneAndUpdate({ _id: bookingId, status: "confirmed" }, { status: "fulfilled" });
+        if (!updated) {
+            const error = new Error("This booking was already changed. Please refresh.");
+            error.statusCode = 400;
+            throw error
+        }
 
         return {
             id: booking._id

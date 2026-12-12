@@ -1,7 +1,17 @@
+const { validationResult } = require("express-validator");
 const { getFilteredAppointments } = require("../services/appointmentService");
 
 const getFilteredAppointmentsController = async (req, res) => {
     try {
+        const errors = validationResult(req);
+        if (!errors.isEmpty()) {
+            return res.status(400).json({
+                success: false,
+                message: "Validation error",
+                error: errors.array()
+            });
+        }
+
         const { branch, date, isBooked } = req.body;
 
         const appointments = await getFilteredAppointments({ branch, date, isBooked });

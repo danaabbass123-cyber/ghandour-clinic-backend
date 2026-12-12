@@ -34,6 +34,16 @@ app.use('/api/bookings', bookingRoute);
 const appointmentRoute = require("./routes/appointmentRoute");
 app.use('/api/appointments', appointmentRoute);
 
+// any error that was not handled: answer with JSON, not an HTML page
+app.use((err, req, res, next) => {
+    // the request body is not valid JSON
+    if (err.type === 'entity.parse.failed') {
+        return res.status(400).json({ success: false, message: "Invalid JSON in the request" });
+    }
+    console.log("Unhandled error: ", err.message);
+    res.status(500).json({ success: false, message: "Server error" });
+});
+
 const PORT = 3000;
 app.listen(PORT, ()=>{
     console.log("Server is running on port ",PORT)

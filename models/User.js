@@ -23,6 +23,16 @@ const userSchema = new mongoose.Schema({
     sessionId: {
         type: String,
         default: null
+    },
+    // true = made by the admin for a walk-in patient (the patient can claim it by signing up)
+    createdByAdmin: {
+        type: Boolean,
+        default: false
+    },
+    // short lock while a booking for this user is being saved (stops double bookings)
+    bookingLockUntil: {
+        type: Date,
+        default: null
     }
 });
 

@@ -6,7 +6,7 @@ const signupService = async (name, phone, password) => {
     try {
         // is this phone already used?
         const existingUser = await User.findOne({ phone });
-        if (existingUser) {
+        if (existingUser && !existingUser.createdByAdmin) {
             const error = new Error("This phone number already has an account. Sign in instead.");
             error.statusCode = 400;
             throw error
@@ -14,10 +14,37 @@ const signupService = async (name, phone, password) => {
 
         // never save the real password: save its hash
         const hashedPass = await bcrypt.hash(password, 12);
+
+        // the admin made this account for a walk-in patient: now the patient takes it over
+        // with their own password (their bookings stay linked to it)
+        if (existingUser) {
+            existingUser.name = name;
+            existingUser.password = hashedPass;
+            existingUser.createdByAdmin = false;
+            await existingUser.save();
+            return {
+                id: existingUser._id,
+                name: existingUser.name,
+                phone: existingUser.phone,
+                role: existingUser.role
+            }
+        }
+
         const userToCreate = { name, phone, password: hashedPass };
 
         // save in db
-        const newUser = await User.create(userToCreate);
+        let newUser;
+        try {
+            newUser = await User.create(userToCreate);
+        } catch (err) {
+            // two sign ups with the same phone at the same moment: the unique index stops the second one
+            if (err.code === 11000) {
+                const error = new Error("This phone number already has an account. Sign in instead.");
+                error.statusCode = 400;
+                throw error
+            }
+            throw err;
+        }
         return {
             id: newUser._id,
             name: newUser.name,
