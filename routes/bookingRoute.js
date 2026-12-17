@@ -6,13 +6,13 @@ const {
     getUserBookingsController,
     cancelBookingController,
     fulfillBookingController
-} = require("../controllers/bookingController");
+} = require("../controllers/bookingController");//they do the work
 const {
     insertBookingValidation,
     insertManualBookingValidation,
     cancelBookingValidation,
     fulfillBookingValidation
-} = require("../validators/bookingValidation");
+} = require("../validators/bookingValidation");//val checks the data first
 const authenticateToken = require("../middleware/authentication");
 const isAdmin = require("../middleware/isAdmin");
 const router = express.Router();

@@ -56,48 +56,4 @@ const signupService = async (name, phone, password) => {
     }
 }
 
-const loginService = async (phone, password) => {
-    try {
-        // find the user with this phone, then compare the password with the saved hash
-        const user = await User.findOne({ phone });
-        const isMatch = user ? await bcrypt.compare(password, user.password) : false;
-
-        if (!isMatch) {
-            const error = new Error("Wrong phone number or password.");
-            error.statusCode = 401;
-            throw error
-        }
-
-        return {
-            id: user._id,
-            name: user.name,
-            phone: user.phone,
-            role: user.role
-        }
-    } catch (err) {
-        throw err;
-    }
-}
-
-// only one admin session at a time: a new admin sign in ends every other admin session
-const startAdminSession = async (userId) => {
-    try {
-        const sessionId = crypto.randomUUID();
-        await User.updateMany({ role: "admin" }, { sessionId: null });
-        await User.findByIdAndUpdate(userId, { sessionId });
-        return sessionId;
-    } catch (err) {
-        throw err;
-    }
-}
-
-// the admin logged out: nobody is signed in as admin anymore
-const endAdminSession = async (userId, sessionId) => {
-    try {
-        await User.updateOne({ _id: userId, sessionId }, { sessionId: null });
-    } catch (err) {
-        throw err;
-    }
-}
-
-module.exports = { signupService, loginService, startAdminSession, endAdminSession }
+module.exports = { signupService }

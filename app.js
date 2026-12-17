@@ -15,8 +15,8 @@ app.use(cookieParser());
 
 // Allow requests from frontend
 app.use(cors({
-  origin: "http://localhost:5173",  // your frontend URL
-  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "QUERY"], // allowed methods
+  origin: "http://localhost:5173",  
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "QUERY"], 
   credentials: true
 }));
 
